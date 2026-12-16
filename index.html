@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <title>Проверка трекеров</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 640px; margin: 40px auto; }
+    table { border-collapse: collapse; width: 100%; }
+    td, th { border: 1px solid #ddd; padding: 8px; text-align: left; }
+    .ok { color: green; font-weight: bold; }
+    .fail { color: red; font-weight: bold; }
+    button { padding: 12px 20px; font-size: 16px; cursor: pointer; }
+  </style>
+</head>
+<body>
+  <h1>Проверка серверов/трекеров</h1>
+  <button onclick="check()">Проверить</button>
+  <p id="status"></p>
+  <table id="tbl"></table>
+
+  <script>
+    // !!! ВСТАВЬ СЮДА РЕАЛЬНЫЙ URL ОТ RENDER !!!
+    const API_URL = "https://твой-скрипт.onrender.com/check"; 
+
+    async function check() {
+      const btn = document.querySelector('button');
+      const statusEl = document.getElementById('status');
+      const tblEl = document.getElementById('tbl');
+      
+      btn.disabled = true;
+      btn.textContent = 'Проверяю...';
+      statusEl.textContent = '';
+      tblEl.innerHTML = '';
+
+      try {
+        const r = await fetch(API_URL);
+        if (!r.ok) throw new Error(`HTTP ошибка: \${r.status}`);
+        const data = await r.json();
+        
+        statusEl.textContent = 'Проверено: ' + new Date(data.checked_at).toLocaleString('ru-RU');
+        
+        let rows = '<tr><th>Сервер</th><th>Статус</th><th>Отклик (мс)</th></tr>';
+        data.results.forEach(x => {
+          const statusClass = x.ok ? 'ok' : 'fail';
+          const statusText = x.ok ? 'OK' : 'СБОЙ';
+          const errMsg = x.error ? ` (\${x.error})` : '';
+          rows += `<tr>
+            <td>\${x.name}</td>
+            <td class="${statusClass}">${statusText}\${errMsg}</td>
+            <td>\${x.ms} мс</td>
+          </tr>`;
+        });
+        tblEl.innerHTML = rows;
+      } catch (e) {
+        console.error(e); // Смотри ошибки в консоли браузера (F12)
+        statusEl.textContent = 'Ошибка: ' + e.message;
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Проверить';
+      }
+    }
+  </script>
+</body>
+</html>
