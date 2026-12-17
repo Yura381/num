@@ -1,41 +1,100 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Проверка зеркал</title>
+<style>
+  body { font-family: system-ui, sans-serif; max-width: 640px; margin: 40px auto; padding: 0 16px; }
+  h1 { font-size: 22px; }
+  button { padding: 10px 24px; font-size: 16px; cursor: pointer; }
+  table { border-collapse: collapse; width: 100%; margin-top: 16px; }
+  th, td { border: 1px solid #ccc; padding: 8px 12px; text-align: left; }
+  th { background: #f4f4f4; }
+  .ok { color: #1a7f37; font-weight: bold; }
+  .fail { color: #c0392b; font-weight: bold; }
+  .pending { color: #999; }
+  .checking { color: #7c3aed; font-weight: bold; }
+  .spin {
+    display: inline-block; width: 12px; height: 12px;
+    border: 2px solid #ddd; border-top-color: #7c3aed;
+    border-radius: 50%; margin-right: 6px;
+    animation: rot 0.8s linear infinite;
+    vertical-align: -1px;
+  }
+  @keyframes rot { to { transform: rotate(360deg); } }
+  .fade { animation: fadein 0.4s ease; }
+  @keyframes fadein { from { opacity: 0; } to { opacity: 1; } }
+  #status { color: #555; margin-top: 12px; min-height: 20px; }
+</style>
+</head>
+<body>
+
+<h1>Проверка доступности зеркал</h1>
+<button id="button">Проверить</button>
+<div id="status"></div>
+<table id="tbl"></table>
+
 <script>
-  const API_URL = "https://num-dj6l.onrender.com/check";
+const API_URL = "https://num-dj6l.onrender.com/check";
+const HOSTS = ["jac.red", "jac-red.ru", "jacred.freebie.tom.ru", "jr.maxvol.pro", "jacred.su"];
 
-  async function check() {
-    const btn = document.querySelector('button');
-    const statusEl = document.getElementById('status');
-    const tblEl = document.getElementById('tbl');
+function renderSkeleton() {
+  let rows = '<tr><th>Сервер</th><th>Статус</th><th>Отклик (мс)</th></tr>';
+  HOSTS.forEach(h => {
+    rows += `<tr id="row-${h}">
+      <td>${h}</td>
+      <td class="pending">—</td>
+      <td class="pending">—</td>
+    </tr>`;
+  });
+  document.getElementById('tbl').innerHTML = rows;
+}
 
-    btn.disabled = true;
-    btn.textContent = 'Проверяю...';
-    statusEl.textContent = '';
-    tblEl.innerHTML = '';
+function setRow(host, cls, statusHtml, msHtml) {
+  const row = document.getElementById(`row-${host}`);
+  if (!row) return;
+  row.classList.remove('fade'); void row.offsetWidth; row.classList.add('fade');
+  row.cells[1].className = cls;
+  row.cells[1].innerHTML = statusHtml;
+  row.cells[2].innerHTML = msHtml;
+}
 
+async function check() {
+  const btn = document.querySelector('button');
+  const statusEl = document.getElementById('status');
+
+  btn.disabled = true;
+  btn.textContent = "Проверяю...";
+  statusEl.textContent = "";
+
+  renderSkeleton();
+
+  for (const host of HOSTS) {
+    setRow(host, 'checking', '<span class="spin"></span>Пингую...', '—');
     try {
-      const r = await fetch(API_URL);
-      if (!r.ok) throw new Error(`HTTP ошибка: ${r.status}`);
+      const r = await fetch(`${API_URL}?mirror=${encodeURIComponent(host)}`);
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
       const data = await r.json();
-
-      statusEl.textContent = 'Проверено: ' + new Date(data.checked_at).toLocaleString('ru-RU');
-
-      let rows = '<tr><th>Сервер</th><th>Статус</th><th>Отклик (мс)</th></tr>';
-      data.results.forEach(x => {
-        const statusClass = x.ok ? 'ok' : 'fail';
-        const statusText = x.ok ? 'OK' : 'СБОЙ';
-        const errMsg = x.error ? ` (${x.error})` : '';
-        rows += `<tr>
-          <td>${x.name}</td>
-          <td class="${statusClass}">${statusText}${errMsg}</td>
-          <td>${x.ms} мс</td>
-        </tr>`;
-      });
-      tblEl.innerHTML = rows;
+      const x = data.results[0];
+      if (x && x.ok) {
+        setRow(host, 'ok', `OK${x.code ? ' (' + x.code + ')' : ''}`, `${x.ms} мс`);
+      } else {
+        setRow(host, 'fail', `СБОЙ${x && x.error ? ' (' + x.error + ')' : ''}`, x ? `${x.ms} мс` : '—');
+      }
     } catch (e) {
       console.error(e);
-      statusEl.textContent = 'Ошибка: ' + e.message + '. Если сервис на бесплатном тарифе Render — он мог «проснуться» не сразу, попробуйте ещё раз через минуту.';
-    } finally {
-      btn.disabled = false;
-      btn.textContent = 'Проверить';
+      setRow(host, 'fail', `СБОЙ (${e.message})`, '—');
     }
   }
+
+  statusEl.textContent = 'Готово: ' + new Date().toLocaleString('ru-RU');
+  btn.disabled = false;
+  btn.textContent = "Проверить";
+}
+
+document.getElementById('button').addEventListener('click', check);
 </script>
+
+</body>
+</html>
